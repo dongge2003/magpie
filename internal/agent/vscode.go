@@ -46,6 +46,12 @@ import (
 // edit's key paths.
 const vscodeDefault = `chat\.defaultModel`
 
+// vscodeAIDisabled is chat.disableAIFeatures, a key with a dot in it,
+// escaped for edit's key paths. True turns VS Code's AI features (its own
+// Chat) off, so there is no model picker for magpie to put its models in,
+// and nothing of ~/.copilot for the editor to read.
+const vscodeAIDisabled = `chat\.disableAIFeatures`
+
 // vscodeUA is how VS Code's chat names itself to a Custom Endpoint: its
 // fetcher's GitHubCopilotChat/<version>, which a model's requestHeaders
 // can't change.
@@ -330,6 +336,17 @@ func scoopShim(bin string) string {
 
 func vscodeAt(dir string) *Agent { return vscodeKindAt(vscodeStable, dir) }
 
+// vscodeChatOff reports whether the settings file p turns VS Code's AI
+// features off (chat.disableAIFeatures true). Only an explicit true counts:
+// a missing file or key, a false, or a value another tool meant otherwise
+// leaves the build as it was. A build with its Chat off is not an agent:
+// there is no model picker to fill, and no ~/.copilot instructions for the
+// editor to read.
+func vscodeChatOff(p string) bool {
+	v, ok := edit.GetJSON(p, vscodeAIDisabled)
+	return ok && strings.EqualFold(strings.TrimSpace(v), "true")
+}
+
 func vscodeKindAt(k vscodeKind, dir string) *Agent {
 	path := filepath.Join(dir, "settings.json")
 	models := filepath.Join(dir, "chatLanguageModels.json")
@@ -404,6 +421,11 @@ func vscodeKindAt(k vscodeKind, dir string) *Agent {
 		UA: k.ua,
 		detect: func() bool {
 			if Taken(dir) {
+				return false
+			}
+			// chat.disableAIFeatures true turns its Chat off: no models for
+			// magpie to connect, and nothing of ~/.copilot for it to read
+			if vscodeChatOff(path) {
 				return false
 			}
 			if isDir(dir) {

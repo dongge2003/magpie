@@ -25,8 +25,9 @@ func noCopilotCLI(t *testing.T, h string) {
 	os.Remove(filepath.Join(h, "bin", "copilot.exe"))
 }
 
-// vscodeUser makes VS Code's User folder, as VS Code does on its first start.
-func vscodeUser(t *testing.T, h string) {
+// vscodeUser makes VS Code's User folder, as VS Code does on its first start,
+// and returns it (its settings.json is where chat.disableAIFeatures lives).
+func vscodeUser(t *testing.T, h string) string {
 	t.Helper()
 	var d string
 	switch runtime.GOOS {
@@ -40,6 +41,7 @@ func vscodeUser(t *testing.T, h string) {
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	return d
 }
 
 // jetBrainsCopilot installs GitHub Copilot's JetBrains plugin in an IDE.
@@ -117,6 +119,19 @@ func TestCopilotVSCodeAloneGetsInstructions(t *testing.T) {
 	}
 	if a.Detected() {
 		t.Error("the instructions magpie wrote in ~/.copilot made Copilot CLI detected")
+	}
+}
+
+// chat.disableAIFeatures true turns VS Code's Chat off: it reads nothing
+// from ~/.copilot, so the Library has no GitHub Copilot row (the opposite
+// of TestCopilotVSCodeAloneGetsInstructions).
+func TestCopilotVSCodeAIFeaturesOffNoRow(t *testing.T) {
+	h := sandbox(t)
+	noCopilotCLI(t, h)
+	user := vscodeUser(t, h)
+	write(t, filepath.Join(user, "settings.json"), `{"chat.disableAIFeatures": true}`)
+	if c := targetByID("copilot"); c != nil {
+		t.Fatalf("chat.disableAIFeatures true still gives a GitHub Copilot row: %+v", c)
 	}
 }
 

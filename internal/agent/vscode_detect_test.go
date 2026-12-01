@@ -172,3 +172,38 @@ func TestVSCodeBuildLauncher(t *testing.T) {
 		}
 	}
 }
+
+// chat.disableAIFeatures true turns VS Code's Chat off, so it is no agent of
+// magpie's: no models go into a picker that isn't there, and the Library's
+// GitHub Copilot row (which VS Code alone puts there) goes with it. An
+// explicit false, a missing key or a missing file leaves detection as it was.
+func TestVSCodeAIFeaturesOffNotDetected(t *testing.T) {
+	for _, tt := range []struct {
+		name, settings string
+		want           bool
+	}{
+		{name: "ai features off", settings: `{"chat.disableAIFeatures": true}`},
+		{name: "ai features off in JSONC", settings: "{\n  // no AI here\n  \"chat.disableAIFeatures\": true,\n}"},
+		{name: "ai features on", settings: `{"chat.disableAIFeatures": false}`, want: true},
+		{name: "setting absent", settings: `{}`, want: true},
+		{name: "other settings only", settings: `{"editor.fontSize": 14}`, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "config", "Code", "User")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "settings.json"), tt.settings)
+			// no launcher on PATH: the settings alone decide
+			binDir := filepath.Join(root, "empty path")
+			if err := os.MkdirAll(binDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", binDir)
+			if got := vscodeAt(dir).Detected(); got != tt.want {
+				t.Errorf("Detected() = %v, want %v (settings %s)", got, tt.want, tt.settings)
+			}
+		})
+	}
+}
